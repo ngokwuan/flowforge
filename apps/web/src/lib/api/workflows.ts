@@ -41,7 +41,7 @@ export interface WorkflowListItem {
 }
 
 export interface ListWorkflowsResponse {
-  data: WorkflowListItem[];
+  items: WorkflowListItem[];
   nextCursor: string | null;
 }
 

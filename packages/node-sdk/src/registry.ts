@@ -1,14 +1,18 @@
 import { z } from 'zod';
+import { codeJavascriptNode } from './nodes/code-javascript';
 import { httpRequestNode } from './nodes/http-request';
 import { logicIfNode } from './nodes/logic-if';
+import { triggerCronNode } from './nodes/trigger-cron';
 import { triggerManualNode } from './nodes/trigger-manual';
 import type { NodeDefinition } from './types';
 
 // Adding a node type means adding one file under nodes/ and one line here.
 const definitions: NodeDefinition[] = [
   triggerManualNode,
+  triggerCronNode,
   logicIfNode,
   httpRequestNode,
+  codeJavascriptNode,
 ];
 
 const byType = new Map(

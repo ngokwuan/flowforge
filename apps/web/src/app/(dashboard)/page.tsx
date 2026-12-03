@@ -16,7 +16,7 @@ export default function DashboardPage() {
     enabled: !!workspace,
   });
 
-  const workflows = data?.data ?? [];
+  const workflows = data?.items ?? [];
   const active = workflows.filter((w) => w.isActive).length;
 
   const stats = [

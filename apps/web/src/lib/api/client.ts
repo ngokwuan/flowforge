@@ -18,9 +18,9 @@ export function getAccessToken() {
 
 async function refreshToken(): Promise<boolean> {
   try {
-    const res = await fetch("/api/v1/auth/refresh", {
-      method: "POST",
-      credentials: "include",
+    const res = await fetch('/api/v1/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
     });
     if (!res.ok) return false;
     const data = await res.json();
@@ -31,54 +31,62 @@ async function refreshToken(): Promise<boolean> {
   }
 }
 
+export interface ApiErrorDetail {
+  path?: string;
+  message?: string;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
     message: string,
+    public details?: ApiErrorDetail[],
   ) {
     super(message);
-    this.name = "ApiError";
+    this.name = 'ApiError';
   }
 }
-
+export function refreshAccessToken(): Promise<boolean> {
+  refreshPromise ??= refreshToken().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
+}
 export async function api<T = unknown>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { method = "GET", body, headers = {}, signal } = options;
+  const { method = 'GET', body, headers = {}, signal } = options;
 
   const reqHeaders: Record<string, string> = { ...headers };
   if (body !== undefined) {
-    reqHeaders["Content-Type"] = "application/json";
+    reqHeaders['Content-Type'] = 'application/json';
   }
   if (accessToken) {
-    reqHeaders["Authorization"] = `Bearer ${accessToken}`;
+    reqHeaders['Authorization'] = `Bearer ${accessToken}`;
   }
 
   let res = await fetch(`/api/v1${path}`, {
     method,
     headers: reqHeaders,
     body: body !== undefined ? JSON.stringify(body) : undefined,
-    credentials: "include",
+    credentials: 'include',
     signal,
   });
 
   // Token expired → try to refresh once
   if (res.status === 401 && accessToken) {
-    if (!refreshPromise) {
-      refreshPromise = refreshToken().finally(() => {
-        refreshPromise = null;
-      });
-    }
-    const ok = await refreshPromise;
+    const ok = await refreshAccessToken();
+    // const ok = await refreshPromise;
+
     if (ok) {
-      reqHeaders["Authorization"] = `Bearer ${accessToken}`;
+      reqHeaders['Authorization'] = `Bearer ${accessToken}`;
       res = await fetch(`/api/v1${path}`, {
         method,
         headers: reqHeaders,
         body: body !== undefined ? JSON.stringify(body) : undefined,
-        credentials: "include",
+        credentials: 'include',
         signal,
       });
     }
@@ -91,8 +99,9 @@ export async function api<T = unknown>(
   if (!res.ok) {
     throw new ApiError(
       res.status,
-      data?.code ?? "UNKNOWN",
+      data?.code ?? 'UNKNOWN',
       data?.message ?? `Request failed with status ${res.status}`,
+      Array.isArray(data?.details) ? data.details : undefined,
     );
   }
 

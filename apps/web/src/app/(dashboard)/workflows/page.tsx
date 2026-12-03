@@ -20,7 +20,7 @@ export default function WorkflowsPage() {
     enabled: !!workspace,
   });
 
-  const workflows = data?.data ?? [];
+  const workflows = data?.items ?? [];
 
   return (
     <div className="p-8 space-y-6">

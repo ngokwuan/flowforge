@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useEffect } from "react";
+import { useCallback, useMemo, useEffect, useRef } from "react";
 import {
   ReactFlow,
   Background,
@@ -22,18 +22,25 @@ import type {
   WorkflowEdge,
 } from "@/lib/api/workflows";
 import { CustomNode } from "./custom-node";
+import { CustomEdge } from "./custom-edge";
 
 interface WorkflowCanvasProps {
   definition: WorkflowDefinition;
+  selectedNodeId?: string | null;
   onChange: (definition: WorkflowDefinition) => void;
+  onNodeSelect?: (nodeId: string | null) => void;
   readOnly?: boolean;
 }
 
-function toFlowNodes(nodes: WorkflowNode[]): Node[] {
+function toFlowNodes(
+  nodes: WorkflowNode[],
+  selectedNodeId?: string | null,
+): Node[] {
   return nodes.map((n) => ({
     id: n.id,
     type: "custom",
     position: n.position,
+    selected: n.id === selectedNodeId,
     data: { label: n.name, nodeType: n.type, config: n.config },
   }));
 }
@@ -41,10 +48,13 @@ function toFlowNodes(nodes: WorkflowNode[]): Node[] {
 function toFlowEdges(edges: WorkflowEdge[]): Edge[] {
   return edges.map((e) => ({
     id: e.id,
+    type: "custom",
     source: e.source,
     target: e.target,
     sourceHandle: e.sourceHandle,
     animated: true,
+    deletable: true,
+    selectable: true,
     style: { strokeWidth: 2, stroke: "#a78bfa" },
   }));
 }
@@ -54,7 +64,9 @@ function fromFlowNodes(nodes: Node[]): WorkflowNode[] {
     id: n.id,
     type: (n.data as Record<string, unknown>).nodeType as string,
     name: (n.data as Record<string, unknown>).label as string,
-    config: ((n.data as Record<string, unknown>).config as Record<string, unknown>) ?? {},
+    config:
+      ((n.data as Record<string, unknown>).config as Record<string, unknown>) ??
+      {},
     position: n.position,
   }));
 }
@@ -68,72 +80,118 @@ function fromFlowEdges(edges: Edge[]): WorkflowEdge[] {
   }));
 }
 
+function serializeDef(def: WorkflowDefinition): string {
+  return JSON.stringify({ nodes: def.nodes, edges: def.edges });
+}
+
 export function WorkflowCanvas({
   definition,
+  selectedNodeId = null,
   onChange,
+  onNodeSelect,
   readOnly = false,
 }: WorkflowCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState(
-    toFlowNodes(definition.nodes),
+    toFlowNodes(definition.nodes, selectedNodeId),
   );
   const [edges, setEdges, onEdgesChange] = useEdgesState(
     toFlowEdges(definition.edges),
   );
 
-  // Sync external definition updates (e.g. from Add Node panel)
+  const prevDefRef = useRef<string>(serializeDef(definition));
+
+  // Sync external definition updates (load from API, Add Node, Config Panel edits)
   useEffect(() => {
-    setNodes(toFlowNodes(definition.nodes));
+    const json = serializeDef(definition);
+    if (prevDefRef.current === json) return;
+    prevDefRef.current = json;
+    setNodes(toFlowNodes(definition.nodes, selectedNodeId));
     setEdges(toFlowEdges(definition.edges));
-  }, [definition, setNodes, setEdges]);
+  }, [definition, selectedNodeId, setNodes, setEdges]);
+
+  // Sync selection highlight when selectedNodeId changes externally (e.g. after adding a node)
+  useEffect(() => {
+    setNodes((nds) =>
+      nds.map((n) => {
+        const shouldBeSelected = n.id === selectedNodeId;
+        return Boolean(n.selected) === shouldBeSelected
+          ? n
+          : { ...n, selected: shouldBeSelected };
+      }),
+    );
+  }, [selectedNodeId, setNodes]);
 
   const nodeTypes = useMemo(() => ({ custom: CustomNode }), []);
+  const edgeTypes = useMemo(() => ({ custom: CustomEdge }), []);
+
+  const emitChange = useCallback(
+    (nextNodes: Node[], nextEdges: Edge[]) => {
+      const nextDef: WorkflowDefinition = {
+        nodes: fromFlowNodes(nextNodes),
+        edges: fromFlowEdges(nextEdges),
+      };
+      prevDefRef.current = serializeDef(nextDef);
+      queueMicrotask(() => {
+        onChange(nextDef);
+      });
+    },
+    [onChange],
+  );
 
   // Chỉ gọi onChange khi người dùng dừng kéo node
   const onNodeDragStop = useCallback(() => {
     setNodes((currentNodes) => {
       setEdges((currentEdges) => {
-        queueMicrotask(() => {
-          onChange({
-            nodes: fromFlowNodes(currentNodes),
-            edges: fromFlowEdges(currentEdges),
-          });
-        });
+        emitChange(currentNodes, currentEdges);
         return currentEdges;
       });
       return currentNodes;
     });
-  }, [onChange, setNodes, setEdges]);
+  }, [emitChange, setNodes, setEdges]);
 
-  // Khi xóa node hoặc edge
-  const onNodesDelete = useCallback(() => {
-    setNodes((currentNodes) => {
-      setEdges((currentEdges) => {
-        queueMicrotask(() => {
-          onChange({
-            nodes: fromFlowNodes(currentNodes),
-            edges: fromFlowEdges(currentEdges),
-          });
+  // Khi xóa node
+  const onNodesDelete = useCallback(
+    (deleted: Node[]) => {
+      const deletedIds = new Set(deleted.map((n) => n.id));
+      setNodes((currentNodes) => {
+        const remainingNodes = currentNodes.filter(
+          (n) => !deletedIds.has(n.id),
+        );
+        setEdges((currentEdges) => {
+          const remainingEdges = currentEdges.filter(
+            (e) => !deletedIds.has(e.source) && !deletedIds.has(e.target),
+          );
+          emitChange(remainingNodes, remainingEdges);
+          return remainingEdges;
         });
-        return currentEdges;
+        return remainingNodes;
       });
-      return currentNodes;
-    });
-  }, [onChange, setNodes, setEdges]);
+      if (selectedNodeId && deletedIds.has(selectedNodeId)) {
+        queueMicrotask(() => {
+          onNodeSelect?.(null);
+        });
+      }
+    },
+    [emitChange, onNodeSelect, selectedNodeId, setNodes, setEdges],
+  );
 
-  const onEdgesDelete = useCallback(() => {
-    setNodes((currentNodes) => {
-      setEdges((currentEdges) => {
-        queueMicrotask(() => {
-          onChange({
-            nodes: fromFlowNodes(currentNodes),
-            edges: fromFlowEdges(currentEdges),
-          });
+  // Khi xóa edge
+  const onEdgesDelete = useCallback(
+    (deleted: Edge[]) => {
+      const deletedIds = new Set(deleted.map((e) => e.id));
+      setNodes((currentNodes) => {
+        setEdges((currentEdges) => {
+          const remainingEdges = currentEdges.filter(
+            (e) => !deletedIds.has(e.id),
+          );
+          emitChange(currentNodes, remainingEdges);
+          return remainingEdges;
         });
-        return currentEdges;
+        return currentNodes;
       });
-      return currentNodes;
-    });
-  }, [onChange, setNodes, setEdges]);
+    },
+    [emitChange, setNodes, setEdges],
+  );
 
   // Khi kéo nối dây mới
   const onConnect: OnConnect = useCallback(
@@ -143,24 +201,22 @@ export function WorkflowCanvas({
           {
             ...params,
             id: `e-${params.source}-${params.target}-${Date.now()}`,
+            type: "custom",
             animated: true,
+            deletable: true,
+            selectable: true,
             style: { strokeWidth: 2, stroke: "#a78bfa" },
           },
           eds,
         );
         setNodes((currentNodes) => {
-          queueMicrotask(() => {
-            onChange({
-              nodes: fromFlowNodes(currentNodes),
-              edges: fromFlowEdges(newEdges),
-            });
-          });
+          emitChange(currentNodes, newEdges);
           return currentNodes;
         });
         return newEdges;
       });
     },
-    [setEdges, setNodes, onChange],
+    [emitChange, setEdges, setNodes],
   );
 
   return (
@@ -174,7 +230,30 @@ export function WorkflowCanvas({
         onNodesDelete={readOnly ? undefined : onNodesDelete}
         onEdgesDelete={readOnly ? undefined : onEdgesDelete}
         onConnect={readOnly ? undefined : onConnect}
+        onNodeClick={
+          readOnly
+            ? undefined
+            : (_, node) => {
+                onNodeSelect?.(node.id);
+              }
+        }
+        onEdgeClick={
+          readOnly
+            ? undefined
+            : () => {
+                onNodeSelect?.(null);
+              }
+        }
+        onPaneClick={
+          readOnly
+            ? undefined
+            : () => {
+                onNodeSelect?.(null);
+              }
+        }
+        deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         fitView
         proOptions={{ hideAttribution: true }}
         className="bg-dot-pattern"

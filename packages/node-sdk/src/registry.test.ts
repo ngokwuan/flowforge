@@ -23,8 +23,10 @@ describe('registry', () => {
   it('lists every node with a JSON Schema for its config', () => {
     const types = listNodeTypes();
     expect(types.map((t) => t.type).sort()).toEqual([
+      'code.javascript',
       'http.request',
       'logic.if',
+      'trigger.cron',
       'trigger.manual',
     ]);
 

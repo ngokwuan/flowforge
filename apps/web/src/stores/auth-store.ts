@@ -1,6 +1,6 @@
-import { create } from "zustand";
-import type { User } from "@/lib/api/auth";
-import { meApi, refreshApi, loginApi, logoutApi } from "@/lib/api/auth";
+import { create } from 'zustand';
+import type { User } from '@/lib/api/auth';
+import { meApi, refreshApi, loginApi, logoutApi } from '@/lib/api/auth';
 
 interface AuthState {
   user: User | null;
@@ -10,7 +10,7 @@ interface AuthState {
   logout: () => Promise<void>;
   initialize: () => Promise<void>;
 }
-
+let initializing: Promise<void> | null = null;
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   loading: false,
@@ -32,13 +32,13 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ user: null });
   },
 
-  initialize: async () => {
-    try {
-      await refreshApi();
-      const user = await meApi();
-      set({ user, initialized: true });
-    } catch {
-      set({ user: null, initialized: true });
-    }
-  },
+  initialize: () =>
+    (initializing ??= (async () => {
+      try {
+        await refreshApi();
+        set({ user: await meApi(), initialized: true });
+      } catch {
+        set({ user: null, initialized: true });
+      }
+    })()),
 }));

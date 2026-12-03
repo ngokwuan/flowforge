@@ -63,6 +63,7 @@ export function CreateWorkflowDialog() {
         definition: DEFAULT_DEFINITION,
       }),
     onSuccess: (workflow) => {
+      queryClient.setQueryData(["workflow", workspace?.id, workflow.id], workflow);
       queryClient.invalidateQueries({ queryKey: ["workflows"] });
       setOpen(false);
       reset();
