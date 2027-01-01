@@ -11,6 +11,12 @@ const envSchema = z
     REDIS_URL: z.string().url(),
     JWT_ACCESS_SECRET: z.string().min(16),
     JWT_REFRESH_SECRET: z.string().min(16),
+    CREDENTIAL_ENCRYPTION_KEY: z.string().optional(),
+    LLM_PROVIDER: z
+      .enum(['mock', 'gemini', 'openai', 'anthropic'])
+      .default('mock'),
+    LLM_API_KEY: z.string().optional(),
+    RESEND_API_KEY: z.string().optional(),
     OBSERVE_APP_KEY: z.string().min(1).optional(),
     OBSERVE_APP_SECRET: z.string().min(1).optional(),
   })
