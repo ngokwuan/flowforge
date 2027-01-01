@@ -197,10 +197,11 @@ export function WorkflowCanvas({
   const onConnect: OnConnect = useCallback(
     (params: Connection) => {
       setEdges((eds) => {
+        const shortId = `e-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
         const newEdges = addEdge(
           {
             ...params,
-            id: `e-${params.source}-${params.target}-${Date.now()}`,
+            id: shortId,
             type: "custom",
             animated: true,
             deletable: true,

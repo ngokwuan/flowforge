@@ -19,6 +19,8 @@ export interface ExecutionStep {
   nodeType: string;
   status: StepStatus;
   attempt: number;
+  input: unknown | null;
+  output: unknown | null;
   error: string | null;
   startedAt: string | null;
   finishedAt: string | null;
@@ -27,6 +29,7 @@ export interface ExecutionStep {
 export interface Execution {
   id: string;
   workflowId: string;
+  workflowName?: string;
   workflowVersion: number;
   status: ExecutionStatus;
   trigger: string;
@@ -41,12 +44,33 @@ export interface Execution {
 export interface ExecutionSummary {
   id: string;
   workflowId: string;
+  workflowName?: string;
   workflowVersion: number;
   status: ExecutionStatus;
   trigger: string;
+  error?: string | null;
   queuedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+}
+
+export interface ListExecutionsResponse {
+  items: ExecutionSummary[];
+  nextCursor: string | null;
+}
+
+export async function listExecutionsApi(
+  workspaceId: string,
+  options?: { workflowId?: string; cursor?: string; limit?: number },
+) {
+  const params = new URLSearchParams({
+    limit: String(options?.limit ?? 20),
+  });
+  if (options?.workflowId) params.set("workflowId", options.workflowId);
+  if (options?.cursor) params.set("cursor", options.cursor);
+  return api<ListExecutionsResponse>(
+    `/workspaces/${workspaceId}/executions?${params}`,
+  );
 }
 
 export async function createExecutionApi(
@@ -66,5 +90,25 @@ export async function getExecutionApi(
 ) {
   return api<Execution>(
     `/workspaces/${workspaceId}/executions/${executionId}`,
+  );
+}
+
+export async function cancelExecutionApi(
+  workspaceId: string,
+  executionId: string,
+) {
+  return api<Execution>(
+    `/workspaces/${workspaceId}/executions/${executionId}/cancel`,
+    { method: "POST" },
+  );
+}
+
+export async function resumeExecutionApi(
+  workspaceId: string,
+  executionId: string,
+) {
+  return api<Execution>(
+    `/workspaces/${workspaceId}/executions/${executionId}/resume`,
+    { method: "POST" },
   );
 }

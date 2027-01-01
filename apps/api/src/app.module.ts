@@ -15,6 +15,9 @@ import { WorkflowsModule } from './workflows/workflows.module';
 import { QueueModule } from './queue/queue.module';
 import { ExecutionsModule } from './executions/executions.module';
 import { NodeTypesModule } from './node-types/node-types.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
+import { CredentialsModule } from './credentials/credentials.module';
+import { AiModule } from './ai/ai.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -50,6 +53,9 @@ const observeSecret = process.env.OBSERVE_APP_SECRET;
     QueueModule,
     ExecutionsModule,
     NodeTypesModule,
+    WebhooksModule,
+    CredentialsModule,
+    AiModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

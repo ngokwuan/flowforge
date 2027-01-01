@@ -20,3 +20,5 @@ export * from './workflow';
 export * from './queue';
 export * from './execution-api';
 export * from './workflow-api';
+export * from './ai-api';
+export * from './credential-api';

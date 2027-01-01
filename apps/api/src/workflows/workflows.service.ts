@@ -80,7 +80,7 @@ export class WorkflowsService {
   }
 
   async update(workspaceId: string, id: string, input: UpdateWorkflowInput) {
-    const { version, name, description, definition } = input;
+    const { version, name, description, definition, isActive } = input;
 
     try {
       // One atomic statement: it matches only if the row is still at `version`.
@@ -91,6 +91,7 @@ export class WorkflowsService {
           ...(name !== undefined && { name }),
           ...(description !== undefined && { description }),
           ...(definition !== undefined && { definition: asJson(definition) }),
+          ...(isActive !== undefined && { isActive }),
           version: { increment: 1 },
         },
         select: DETAIL_SELECT,

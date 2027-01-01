@@ -10,6 +10,11 @@ import {
   GitBranch,
   Globe,
   Zap,
+  Webhook,
+  SlidersHorizontal,
+  Send,
+  Mail,
+  Sparkles,
   Copy,
   Check,
 } from "lucide-react";
@@ -21,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 
 interface NodeConfigPanelProps {
   node: WorkflowNode;
+  workflowId?: string;
   onUpdate: (updated: WorkflowNode) => void;
   onDelete: (nodeId: string) => void;
   onClose: () => void;
@@ -99,6 +105,11 @@ const NODE_META: Record<
     icon: Clock,
     color: "text-emerald-600",
   },
+  "trigger.webhook": {
+    label: "Webhook",
+    icon: Webhook,
+    color: "text-emerald-600",
+  },
   "http.request": {
     label: "HTTP Request",
     icon: Globe,
@@ -114,10 +125,31 @@ const NODE_META: Record<
     icon: Code,
     color: "text-purple-600",
   },
+  "logic.transform": {
+    label: "Transform Data",
+    icon: SlidersHorizontal,
+    color: "text-amber-600",
+  },
+  "telegram.send": {
+    label: "Telegram Send",
+    icon: Send,
+    color: "text-sky-600",
+  },
+  "email.send": {
+    label: "Send Email",
+    icon: Mail,
+    color: "text-pink-600",
+  },
+  "ai.run": {
+    label: "AI Structured",
+    icon: Sparkles,
+    color: "text-violet-600",
+  },
 };
 
 export function NodeConfigPanel({
   node,
+  workflowId,
   onUpdate,
   onDelete,
   onClose,
@@ -221,6 +253,14 @@ export function NodeConfigPanel({
           <CronConfigFields config={config} onUpdateConfig={updateConfig} />
         )}
 
+        {node.type === "trigger.webhook" && (
+          <WebhookConfigFields
+            workflowId={workflowId}
+            config={config}
+            onUpdateConfig={updateConfig}
+          />
+        )}
+
         {node.type === "http.request" && (
           <HttpConfigFields config={config} onUpdateConfig={updateConfig} />
         )}
@@ -234,6 +274,28 @@ export function NodeConfigPanel({
             config={config}
             onUpdateConfig={updateConfig}
           />
+        )}
+
+        {node.type === "logic.transform" && (
+          <TransformConfigFields
+            config={config}
+            onUpdateConfig={updateConfig}
+          />
+        )}
+
+        {node.type === "telegram.send" && (
+          <TelegramConfigFields
+            config={config}
+            onUpdateConfig={updateConfig}
+          />
+        )}
+
+        {node.type === "email.send" && (
+          <EmailConfigFields config={config} onUpdateConfig={updateConfig} />
+        )}
+
+        {node.type === "ai.run" && (
+          <AiConfigFields config={config} onUpdateConfig={updateConfig} />
         )}
       </div>
 
@@ -372,6 +434,96 @@ function CronConfigFields({
             </option>
           ))}
         </select>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Webhook (trigger.webhook) ---------------- */
+
+function WebhookConfigFields({
+  workflowId,
+  config,
+  onUpdateConfig,
+}: {
+  workflowId?: string;
+  config: Record<string, unknown>;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+}) {
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const method = typeof config.method === "string" ? config.method : "POST";
+  const secret = typeof config.secret === "string" ? config.secret : "";
+
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const webhookUrl = workflowId
+    ? `${origin}/api/v1/webhooks/${workflowId}`
+    : `/api/v1/webhooks/<workflowId>`;
+
+  const copyUrl = () => {
+    navigator.clipboard?.writeText(webhookUrl);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 1500);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label>Webhook URL</Label>
+        <div className="flex items-center gap-1.5">
+          <Input
+            readOnly
+            value={webhookUrl}
+            className="font-mono text-xs bg-muted/40"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={copyUrl}
+            title="Sao chép Webhook URL"
+          >
+            {copiedUrl ? (
+              <Check className="h-4 w-4 text-emerald-600" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Bật trạng thái <strong>Active</strong> trên thanh công cụ để webhook
+          có hiệu lực. Hỗ trợ header <code>Idempotency-Key</code> chống chạy trùng.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="webhook-method">HTTP Method cho phép</Label>
+        <select
+          id="webhook-method"
+          value={method}
+          onChange={(e) => onUpdateConfig({ method: e.target.value })}
+          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <option value="POST">POST</option>
+          <option value="GET">GET</option>
+          <option value="ANY">ANY (GET / POST)</option>
+        </select>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="webhook-secret">Webhook Secret (tùy chọn)</Label>
+        <Input
+          id="webhook-secret"
+          value={secret}
+          onChange={(e) =>
+            onUpdateConfig({ secret: e.target.value || undefined })
+          }
+          placeholder="Chuỗi bí mật..."
+          className="font-mono text-xs"
+        />
+        <p className="text-[11px] text-muted-foreground">
+          Nếu đặt, request phải gửi header <code>x-webhook-secret</code> khớp.
+        </p>
       </div>
     </div>
   );
@@ -818,6 +970,307 @@ function JavascriptConfigFields({
           onChange={(e) =>
             onUpdateConfig({ timeoutMs: Number(e.target.value) || 2000 })
           }
+        />
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Transform Data (logic.transform) ---------------- */
+
+function TransformConfigFields({
+  config,
+  onUpdateConfig,
+}: {
+  config: Record<string, unknown>;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+}) {
+  const pickPath = typeof config.pickPath === "string" ? config.pickPath : "";
+  const keepInput = Boolean(config.keepInput);
+  const mappingsObj =
+    config.mappings && typeof config.mappings === "object" && !Array.isArray(config.mappings)
+      ? (config.mappings as Record<string, unknown>)
+      : {};
+  const [rawJson, setRawJson] = useState(
+    JSON.stringify(mappingsObj, null, 2),
+  );
+  const [jsonError, setJsonError] = useState<string | null>(null);
+
+  const handleMappingsChange = (text: string) => {
+    setRawJson(text);
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        setJsonError(null);
+        onUpdateConfig({ mappings: parsed });
+      } else {
+        setJsonError("Phải là JSON object");
+      }
+    } catch {
+      setJsonError("JSON chưa hợp lệ");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="tf-pick">Trích xuất đường dẫn từ input (tùy chọn)</Label>
+        <Input
+          id="tf-pick"
+          value={pickPath}
+          onChange={(e) =>
+            onUpdateConfig({ pickPath: e.target.value || undefined })
+          }
+          placeholder="vd: body.data.items"
+          className="font-mono text-xs"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="tf-map">Mappings JSON</Label>
+        <textarea
+          id="tf-map"
+          rows={7}
+          value={rawJson}
+          onChange={(e) => handleMappingsChange(e.target.value)}
+          className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        />
+        {jsonError && <p className="text-[11px] text-destructive">{jsonError}</p>}
+        <p className="text-[11px] text-muted-foreground">
+          Hỗ trợ template <code>{"{{steps.nodeId.output.field}}"}</code>.
+        </p>
+      </div>
+
+      <label className="flex items-center gap-2 text-xs cursor-pointer">
+        <input
+          type="checkbox"
+          checked={keepInput}
+          onChange={(e) => onUpdateConfig({ keepInput: e.target.checked })}
+          className="rounded border-input"
+        />
+        <span>Giữ lại các trường từ input gốc</span>
+      </label>
+    </div>
+  );
+}
+
+/* ---------------- Telegram Send (telegram.send) ---------------- */
+
+function TelegramConfigFields({
+  config,
+  onUpdateConfig,
+}: {
+  config: Record<string, unknown>;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+}) {
+  const botToken = typeof config.botToken === "string" ? config.botToken : "";
+  const chatId = typeof config.chatId === "string" ? config.chatId : "";
+  const text = typeof config.text === "string" ? config.text : "";
+  const parseMode =
+    typeof config.parseMode === "string" ? config.parseMode : "None";
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="tg-token">Bot Token *</Label>
+        <Input
+          id="tg-token"
+          value={botToken}
+          onChange={(e) => onUpdateConfig({ botToken: e.target.value })}
+          placeholder="123456:ABC... hoặc mock:test"
+          className="font-mono text-xs"
+        />
+        <p className="text-[11px] text-muted-foreground">
+          Dùng <code>mock:test</code> để chạy thử cục bộ không cần bot thật.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="tg-chat">Chat ID *</Label>
+        <Input
+          id="tg-chat"
+          value={chatId}
+          onChange={(e) => onUpdateConfig({ chatId: e.target.value })}
+          placeholder="-100123456789"
+          className="font-mono text-xs"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="tg-mode">Định dạng</Label>
+        <select
+          id="tg-mode"
+          value={parseMode}
+          onChange={(e) => onUpdateConfig({ parseMode: e.target.value })}
+          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+        >
+          <option value="None">Văn bản thường</option>
+          <option value="Markdown">Markdown</option>
+          <option value="HTML">HTML</option>
+        </select>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="tg-text">Nội dung tin nhắn *</Label>
+        <textarea
+          id="tg-text"
+          rows={5}
+          value={text}
+          onChange={(e) => onUpdateConfig({ text: e.target.value })}
+          placeholder="Thông báo: {{steps.ai-1.output.summary}}"
+          className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        />
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Send Email (email.send) ---------------- */
+
+function EmailConfigFields({
+  config,
+  onUpdateConfig,
+}: {
+  config: Record<string, unknown>;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+}) {
+  const to = typeof config.to === "string" ? config.to : "";
+  const subject = typeof config.subject === "string" ? config.subject : "";
+  const body = typeof config.body === "string" ? config.body : "";
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="em-to">Người nhận (To) *</Label>
+        <Input
+          id="em-to"
+          type="email"
+          value={to}
+          onChange={(e) => onUpdateConfig({ to: e.target.value })}
+          placeholder="user@example.com"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="em-subject">Tiêu đề *</Label>
+        <Input
+          id="em-subject"
+          value={subject}
+          onChange={(e) => onUpdateConfig({ subject: e.target.value })}
+          placeholder="Báo cáo tự động từ FlowForge"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="em-body">Nội dung *</Label>
+        <textarea
+          id="em-body"
+          rows={6}
+          value={body}
+          onChange={(e) => onUpdateConfig({ body: e.target.value })}
+          placeholder="Chi tiết: {{steps.nodeId.output}}"
+          className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        />
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- AI Structured (ai.run) ---------------- */
+
+function AiConfigFields({
+  config,
+  onUpdateConfig,
+}: {
+  config: Record<string, unknown>;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+}) {
+  const task = typeof config.task === "string" ? config.task : "summarize";
+  const prompt = typeof config.prompt === "string" ? config.prompt : "";
+  const text = typeof config.text === "string" ? config.text : "";
+  const categories = Array.isArray(config.categories)
+    ? (config.categories as string[]).join(", ")
+    : "";
+  const fields = Array.isArray(config.fields)
+    ? (config.fields as string[]).join(", ")
+    : "";
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="ai-task">Tác vụ AI</Label>
+        <select
+          id="ai-task"
+          value={task}
+          onChange={(e) => onUpdateConfig({ task: e.target.value })}
+          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+        >
+          <option value="summarize">Tóm tắt (Summarize)</option>
+          <option value="classify">Phân loại (Classify)</option>
+          <option value="extract">Trích xuất JSON (Extract)</option>
+        </select>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="ai-prompt">Yêu cầu (Prompt) *</Label>
+        <textarea
+          id="ai-prompt"
+          rows={4}
+          value={prompt}
+          onChange={(e) => onUpdateConfig({ prompt: e.target.value })}
+          placeholder="Tóm tắt các ý chính bằng tiếng Việt..."
+          className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        />
+      </div>
+
+      {task === "classify" && (
+        <div className="space-y-1.5">
+          <Label htmlFor="ai-cats">Danh sách nhãn (cách nhau dấu phẩy)</Label>
+          <Input
+            id="ai-cats"
+            value={categories}
+            onChange={(e) =>
+              onUpdateConfig({
+                categories: e.target.value
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+            }
+            placeholder="urgent, normal, spam"
+          />
+        </div>
+      )}
+
+      {task === "extract" && (
+        <div className="space-y-1.5">
+          <Label htmlFor="ai-fields">Các trường JSON cần trích xuất</Label>
+          <Input
+            id="ai-fields"
+            value={fields}
+            onChange={(e) =>
+              onUpdateConfig({
+                fields: e.target.value
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+            }
+            placeholder="customerName, orderTotal, status"
+          />
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        <Label htmlFor="ai-text">Dữ liệu đầu vào (tùy chọn)</Label>
+        <Input
+          id="ai-text"
+          value={text}
+          onChange={(e) =>
+            onUpdateConfig({ text: e.target.value || undefined })
+          }
+          placeholder="Mặc định lấy toàn bộ input từ node trước"
+          className="font-mono text-xs"
         />
       </div>
     </div>

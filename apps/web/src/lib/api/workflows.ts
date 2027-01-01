@@ -79,6 +79,7 @@ export async function updateWorkflowApi(
     name?: string;
     description?: string | null;
     definition?: WorkflowDefinition;
+    isActive?: boolean;
   },
 ) {
   return api<Workflow>(`/workspaces/${workspaceId}/workflows/${workflowId}`, {

@@ -8,6 +8,11 @@ import {
   GitBranch,
   Code,
   Clock,
+  Webhook,
+  SlidersHorizontal,
+  Send,
+  Mail,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,9 +20,14 @@ import { cn } from '@/lib/utils';
 const iconMap: Record<string, LucideIcon> = {
   'trigger.manual': Zap,
   'trigger.cron': Clock,
+  'trigger.webhook': Webhook,
   'http.request': Globe,
   'logic.if': GitBranch,
+  'logic.transform': SlidersHorizontal,
   'code.javascript': Code,
+  'telegram.send': Send,
+  'email.send': Mail,
+  'ai.run': Sparkles,
 };
 
 const colorMap: Record<string, string> = {
@@ -25,6 +35,9 @@ const colorMap: Record<string, string> = {
   http: 'border-blue-400 bg-blue-50 dark:bg-blue-950/40',
   logic: 'border-amber-400 bg-amber-50 dark:bg-amber-950/40',
   code: 'border-purple-400 bg-purple-50 dark:bg-purple-950/40',
+  telegram: 'border-sky-400 bg-sky-50 dark:bg-sky-950/40',
+  email: 'border-pink-400 bg-pink-50 dark:bg-pink-950/40',
+  ai: 'border-violet-400 bg-violet-50 dark:bg-violet-950/40',
 };
 
 interface CustomNodeData {
@@ -44,6 +57,10 @@ function getConfigSummary(
       return typeof config.cron === 'string' && config.cron
         ? `${config.cron}${typeof config.timezone === 'string' ? ` (${config.timezone})` : ''}`
         : 'Chưa cài lịch';
+    case 'trigger.webhook': {
+      const m = typeof config.method === 'string' ? config.method : 'POST';
+      return `${m} Webhook`;
+    }
     case 'http.request': {
       const method = typeof config.method === 'string' ? config.method : 'GET';
       const url = typeof config.url === 'string' ? config.url : '';
@@ -53,12 +70,31 @@ function getConfigSummary(
       const op = typeof config.operator === 'string' ? config.operator : '';
       return op ? `Điều kiện: ${op}` : 'Chưa đặt điều kiện';
     }
+    case 'logic.transform': {
+      const count =
+        config.mappings && typeof config.mappings === 'object'
+          ? Object.keys(config.mappings as object).length
+          : 0;
+      return `Map ${count} trường`;
+    }
     case 'code.javascript': {
       const lines =
         typeof config.code === 'string'
           ? config.code.trim().split('\n').length
           : 0;
       return lines > 0 ? `JS (${lines} dòng)` : 'Chưa có code';
+    }
+    case 'telegram.send':
+      return typeof config.chatId === 'string' && config.chatId
+        ? `Chat: ${config.chatId}`
+        : 'Chưa nhập Chat ID';
+    case 'email.send':
+      return typeof config.to === 'string' && config.to
+        ? `Tới: ${config.to}`
+        : 'Chưa nhập người nhận';
+    case 'ai.run': {
+      const task = typeof config.task === 'string' ? config.task : 'summarize';
+      return `AI: ${task}`;
     }
     default:
       return null;

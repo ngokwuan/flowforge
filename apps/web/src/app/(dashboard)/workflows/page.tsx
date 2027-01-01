@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CreateWorkflowDialog } from "@/components/workflows/create-workflow-dialog";
+import { AiWorkflowDialog } from "@/components/workflows/ai-workflow-dialog";
 
 export default function WorkflowsPage() {
   const workspace = useWorkspaceStore((s) => s.current);
@@ -31,7 +32,10 @@ export default function WorkflowsPage() {
             Quản lý và tự động hóa quy trình
           </p>
         </div>
-        <CreateWorkflowDialog />
+        <div className="flex items-center gap-2">
+          <AiWorkflowDialog />
+          <CreateWorkflowDialog />
+        </div>
       </div>
 
       {isLoading ? (
@@ -48,7 +52,10 @@ export default function WorkflowsPage() {
             Tạo workflow đầu tiên để bắt đầu
           </p>
           <div className="mt-6">
-            <CreateWorkflowDialog />
+            <div className="flex items-center gap-2">
+          <AiWorkflowDialog />
+          <CreateWorkflowDialog />
+        </div>
           </div>
         </Card>
       ) : (

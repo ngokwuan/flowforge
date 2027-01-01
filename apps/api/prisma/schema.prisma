@@ -22,14 +22,15 @@ enum Role {
 }
 
 model User {
-  id            String         @id @default(uuid())
-  email         String         @unique
-  passwordHash  String?        // null for OAuth-only accounts
-  name          String
-  createdAt     DateTime       @default(now())
-  memberships   Membership[]
-  refreshTokens RefreshToken[]
-  workflowsCreated Workflow[]
+  id                 String         @id @default(uuid())
+  email              String         @unique
+  passwordHash       String?        // null for OAuth-only accounts
+  name               String
+  createdAt          DateTime       @default(now())
+  memberships        Membership[]
+  refreshTokens      RefreshToken[]
+  workflowsCreated   Workflow[]
+  credentialsCreated Credential[]
 }
 
 model Workspace {
@@ -40,6 +41,7 @@ model Workspace {
   memberships Membership[]
   workflows   Workflow[]
   executions  Execution[]
+  credentials Credential[]
 }
 
 model Membership {
@@ -156,4 +158,22 @@ model ExecutionStep {
 
   @@unique([executionId, nodeId])
   @@index([executionId])
+}
+
+model Credential {
+  id           String    @id @default(uuid())
+  workspaceId  String
+  name         String
+  type         String
+  encryptedVal String
+  iv           String
+  authTag      String
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy    User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
 }

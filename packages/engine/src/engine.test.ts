@@ -577,3 +577,104 @@ describe('claiming and cancelling', () => {
     expect(store.step('x1', 'a')?.error).toContain('hủy');
   });
 });
+
+describe('retry backoff and resume', () => {
+  it('retries a retryable error with backoff and succeeds on later attempt', async () => {
+    let calls = 0;
+    const flaky = defineNode({
+      ...base,
+      type: 'test.flaky',
+      name: 'Flaky',
+      configSchema: z.object({ failTimes: z.number().default(1) }),
+      async execute({ config }) {
+        calls += 1;
+        if (calls <= config.failTimes) {
+          throw new NodeExecutionError('temporary glitch', { retryable: true });
+        }
+        return { output: { ok: true, calls } };
+      },
+    });
+
+    const store = new InMemoryExecutionStore();
+    store.add({
+      id: 'r1',
+      definition: wf([T, ['f', 'test.flaky', { failTimes: 2 }]], [['t', 'f']]),
+    });
+
+    const outcome = await runExecution('r1', {
+      store,
+      maxRetries: 2,
+      retryBaseDelayMs: 5,
+      resolveNode: (t) => (t === 'test.flaky' ? (flaky as NodeDefinition) : resolveNode(t)),
+    });
+
+    expect(outcome).toBe('SUCCESS');
+    expect(store.step('r1', 'f')?.attempt).toBe(3);
+    expect(store.step('r1', 'f')?.output).toEqual({ ok: true, calls: 3 });
+  });
+
+  it('resumes a failed execution from the failing step without re-running succeeded steps', async () => {
+    let firstNodeRuns = 0;
+    let shouldFail = true;
+    const stepA = defineNode({
+      ...base,
+      type: 'test.stepA',
+      name: 'Step A',
+      configSchema: z.object({}),
+      async execute() {
+        firstNodeRuns += 1;
+        return { output: { fromA: 42 } };
+      },
+    });
+    const stepB = defineNode({
+      ...base,
+      type: 'test.stepB',
+      name: 'Step B',
+      configSchema: z.object({}),
+      async execute({ input }) {
+        if (shouldFail) throw new NodeExecutionError('down');
+        return { output: { received: input } };
+      },
+    });
+
+    const store = new InMemoryExecutionStore();
+    store.add({
+      id: 'res1',
+      definition: wf(
+        [T, ['a', 'test.stepA'], ['b', 'test.stepB']],
+        [
+          ['t', 'a'],
+          ['a', 'b'],
+        ],
+      ),
+    });
+
+    const resolver = (t: string) =>
+      t === 'test.stepA'
+        ? (stepA as NodeDefinition)
+        : t === 'test.stepB'
+          ? (stepB as NodeDefinition)
+          : resolveNode(t);
+
+    const firstOutcome = await runExecution('res1', {
+      store,
+      resolveNode: resolver,
+    });
+    expect(firstOutcome).toBe('FAILED');
+    expect(firstNodeRuns).toBe(1);
+
+    // Fix the failure and resume
+    shouldFail = false;
+    store.prepareResume('res1');
+    const secondOutcome = await runExecution('res1', {
+      store,
+      resolveNode: resolver,
+    });
+
+    expect(secondOutcome).toBe('SUCCESS');
+    expect(firstNodeRuns).toBe(1); // Step A was NOT re-executed
+    expect(store.step('res1', 'b')?.output).toEqual({
+      received: { fromA: 42 },
+    });
+  });
+});

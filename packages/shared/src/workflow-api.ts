@@ -16,12 +16,14 @@ export const updateWorkflowSchema = z
     name: z.string().trim().min(1).max(100).optional(),
     description: z.string().trim().max(500).nullable().optional(), // null clears it
     definition: workflowDefinitionSchema.optional(),
+    isActive: z.boolean().optional(),
   })
   .refine(
     (body) =>
       body.name !== undefined ||
       body.description !== undefined ||
-      body.definition !== undefined,
+      body.definition !== undefined ||
+      body.isActive !== undefined,
     { message: 'Cần ít nhất một trường để cập nhật', path: [] },
   );
 export type UpdateWorkflowInput = z.infer<typeof updateWorkflowSchema>;
