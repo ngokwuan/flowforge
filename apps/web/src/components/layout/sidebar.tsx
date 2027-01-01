@@ -5,6 +5,9 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Workflow,
+  Activity,
+  KeyRound,
+  Settings,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -24,6 +27,9 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/workflows", label: "Workflows", icon: Workflow },
+  { href: "/executions", label: "Executions", icon: Activity },
+  { href: "/credentials", label: "Credentials", icon: KeyRound },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function Sidebar() {
