@@ -23,11 +23,16 @@ describe('registry', () => {
   it('lists every node with a JSON Schema for its config', () => {
     const types = listNodeTypes();
     expect(types.map((t) => t.type).sort()).toEqual([
+      'ai.run',
       'code.javascript',
+      'email.send',
       'http.request',
       'logic.if',
+      'logic.transform',
+      'telegram.send',
       'trigger.cron',
       'trigger.manual',
+      'trigger.webhook',
     ]);
 
     const http = types.find((t) => t.type === 'http.request')!;
