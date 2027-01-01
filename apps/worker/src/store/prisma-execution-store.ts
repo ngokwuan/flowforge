@@ -1,11 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
+import { Redis } from 'ioredis';
 import type {
   ClaimedExecution,
   ExecutionStore,
   FinalStatus,
+  PriorStepState,
   StepFinish,
 } from '@flowforge/engine';
 import type { WorkflowDefinition } from '@flowforge/shared';
+import { ENV, type WorkerEnv } from '../config/env.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -14,8 +17,24 @@ const toJson = (value: unknown) =>
   value === null ? Prisma.JsonNull : (value as Prisma.InputJsonValue);
 
 @Injectable()
-export class PrismaExecutionStore implements ExecutionStore {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+export class PrismaExecutionStore
+  implements ExecutionStore, OnApplicationShutdown
+{
+  private pub?: Redis;
+
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(ENV) private readonly env: WorkerEnv,
+  ) {
+    this.pub = new Redis(this.env.REDIS_URL, { lazyConnect: true });
+    this.pub.on('error', () => undefined);
+  }
+
+  private emitProgress(executionId: string, event: string) {
+    void this.pub
+      ?.publish(`execution:${executionId}`, JSON.stringify({ event, at: Date.now() }))
+      .catch(() => undefined);
+  }
 
   // One UPDATE ... WHERE status = 'QUEUED'. The database decides who wins when
   // several workers try at once: exactly one gets count = 1.
@@ -28,9 +47,25 @@ export class PrismaExecutionStore implements ExecutionStore {
 
     const row = await this.prisma.execution.findUnique({
       where: { id: executionId },
-      select: { id: true, workspaceId: true, definition: true, input: true },
+      select: {
+        id: true,
+        workspaceId: true,
+        definition: true,
+        input: true,
+        steps: {
+          select: { nodeId: true, status: true, output: true },
+        },
+      },
     });
     if (!row) return null;
+
+    this.emitProgress(executionId, 'claimed');
+
+    const priorSteps: PriorStepState[] = row.steps.map((s) => ({
+      nodeId: s.nodeId,
+      status: s.status as PriorStepState['status'],
+      output: s.output ?? undefined,
+    }));
 
     return {
       id: row.id,
@@ -38,6 +73,7 @@ export class PrismaExecutionStore implements ExecutionStore {
       // Validated when the workflow was saved, then snapshotted into the execution.
       definition: row.definition as unknown as WorkflowDefinition,
       input: (row.input ?? null) as Record<string, unknown> | null,
+      ...(priorSteps.length > 0 ? { priorSteps } : {}),
     };
   }
 
@@ -64,6 +100,7 @@ export class PrismaExecutionStore implements ExecutionStore {
         input: input === undefined ? undefined : toJson(input),
       },
     });
+    this.emitProgress(executionId, `step:start:${nodeId}`);
   }
 
   async finishStep(executionId: string, nodeId: string, result: StepFinish) {
@@ -77,6 +114,7 @@ export class PrismaExecutionStore implements ExecutionStore {
         finishedAt: new Date(),
       },
     });
+    this.emitProgress(executionId, `step:finish:${nodeId}`);
   }
 
   // Only a RUNNING execution can finish, so a late call cannot overwrite a final state.
@@ -85,5 +123,10 @@ export class PrismaExecutionStore implements ExecutionStore {
       where: { id: executionId, status: 'RUNNING' },
       data: { status, error: error ?? null, finishedAt: new Date() },
     });
+    this.emitProgress(executionId, `finish:${status}`);
+  }
+
+  async onApplicationShutdown() {
+    await this.pub?.quit().catch(() => undefined);
   }
 }

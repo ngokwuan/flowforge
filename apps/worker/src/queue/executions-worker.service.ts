@@ -5,7 +5,7 @@ import {
   OnApplicationShutdown,
   OnModuleInit,
 } from '@nestjs/common';
-import { Worker, type Job } from 'bullmq';
+import { Queue, Worker, type Job } from 'bullmq';
 import { z } from 'zod';
 import { runExecution } from '@flowforge/engine';
 import {
@@ -27,6 +27,7 @@ export class ExecutionsWorker implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(ExecutionsWorker.name);
   private readonly running = new Set<AbortController>();
   private worker?: Worker<ExecutionJobData>;
+  private dlq?: Queue<ExecutionJobData & { error: string; failedAt: string }>;
 
   constructor(
     @Inject(ENV) private readonly env: WorkerEnv,
@@ -34,12 +35,26 @@ export class ExecutionsWorker implements OnModuleInit, OnApplicationShutdown {
   ) {}
 
   onModuleInit() {
+    const connection = redisConnectionFromUrl(this.env.REDIS_URL);
+    const prefix = queuePrefix(this.env.NODE_ENV);
+
+    this.dlq = new Queue(`${EXECUTIONS_QUEUE_NAME}-dlq`, {
+      connection,
+      prefix,
+      defaultJobOptions: {
+        removeOnComplete: { age: 30 * 24 * 60 * 60, count: 5000 },
+      },
+    });
+    this.dlq.on('error', (error) =>
+      this.logger.error(`DLQ error: ${error.message}`),
+    );
+
     this.worker = new Worker<ExecutionJobData>(
       EXECUTIONS_QUEUE_NAME,
       (job) => this.process(job),
       {
-        connection: redisConnectionFromUrl(this.env.REDIS_URL),
-        prefix: queuePrefix(this.env.NODE_ENV),
+        connection,
+        prefix,
         concurrency: this.env.WORKER_CONCURRENCY,
       },
     );
@@ -47,9 +62,18 @@ export class ExecutionsWorker implements OnModuleInit, OnApplicationShutdown {
     this.worker.on('error', (error) =>
       this.logger.error(`Worker error: ${error.message}`),
     );
-    this.worker.on('failed', (job, error) =>
-      this.logger.error(`Job ${job?.id ?? '?'} failed: ${error.message}`),
-    );
+    this.worker.on('failed', (job, error) => {
+      this.logger.error(`Job ${job?.id ?? '?'} failed: ${error.message}`);
+      if (job?.data) {
+        void this.dlq
+          ?.add('dead-letter', {
+            ...job.data,
+            error: error.message,
+            failedAt: new Date().toISOString(),
+          })
+          .catch(() => undefined);
+      }
+    });
   }
 
   private async process(job: Job<ExecutionJobData>) {
@@ -80,15 +104,17 @@ export class ExecutionsWorker implements OnModuleInit, OnApplicationShutdown {
   // close() stops taking jobs and waits for the running ones. If they take longer
   // than the grace period they are cancelled, so the process can always exit.
   async onApplicationShutdown() {
-    if (!this.worker) return;
-    const timer = setTimeout(() => {
-      this.logger.warn(`Cancelling ${this.running.size} running execution(s)`);
-      for (const controller of this.running) controller.abort();
-    }, this.env.SHUTDOWN_GRACE_MS);
-    try {
-      await this.worker.close();
-    } finally {
-      clearTimeout(timer);
+    if (this.worker) {
+      const timer = setTimeout(() => {
+        this.logger.warn(`Cancelling ${this.running.size} running execution(s)`);
+        for (const controller of this.running) controller.abort();
+      }, this.env.SHUTDOWN_GRACE_MS);
+      try {
+        await this.worker.close();
+      } finally {
+        clearTimeout(timer);
+      }
     }
+    await this.dlq?.close();
   }
 }
