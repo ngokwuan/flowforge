@@ -5,11 +5,18 @@ export type FinalStatus = 'SUCCESS' | 'FAILED' | 'CANCELLED';
 // NOT_CLAIMED: another worker already took this execution (or it is finished).
 export type RunOutcome = FinalStatus | 'NOT_CLAIMED';
 
+export interface PriorStepState {
+  nodeId: string;
+  status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED';
+  output?: unknown;
+}
+
 export interface ClaimedExecution {
   id: string;
   workspaceId: string;
   definition: WorkflowDefinition; // the snapshot taken when the run was created
   input: Record<string, unknown> | null;
+  priorSteps?: PriorStepState[];
 }
 
 export interface StepFinish {

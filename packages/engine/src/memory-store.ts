@@ -46,7 +46,15 @@ export class InMemoryExecutionStore implements ExecutionStore {
     const execution = this.executions.get(executionId);
     if (!execution || execution.status !== 'QUEUED') return null;
     execution.status = 'RUNNING';
-    return { ...execution };
+    const priorSteps = this.stepsOf(executionId).map((s) => ({
+      nodeId: s.nodeId,
+      status: s.status,
+      output: s.output,
+    }));
+    return {
+      ...execution,
+      ...(priorSteps.length > 0 ? { priorSteps } : {}),
+    };
   }
 
   async initSteps(
@@ -54,12 +62,28 @@ export class InMemoryExecutionStore implements ExecutionStore {
     nodes: Array<{ id: string; type: string }>,
   ) {
     for (const node of nodes) {
-      this.steps.set(`${executionId}:${node.id}`, {
+      const key = `${executionId}:${node.id}`;
+      if (this.steps.has(key)) continue;
+      this.steps.set(key, {
         nodeId: node.id,
         nodeType: node.type,
         status: 'PENDING',
         attempt: 0,
       });
+    }
+  }
+
+  /** Marks an existing execution ready to resume from its failed/pending steps. */
+  prepareResume(executionId: string) {
+    const execution = this.executions.get(executionId);
+    if (!execution) throw new Error(`Unknown execution ${executionId}`);
+    execution.status = 'QUEUED';
+    execution.error = undefined;
+    for (const step of this.stepsOf(executionId)) {
+      if (step.status !== 'SUCCESS') {
+        step.status = 'PENDING';
+        step.error = undefined;
+      }
     }
   }
 
